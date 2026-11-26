@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CentinelaPark - Sistema IoT de Estacionamiento Inteligente</title>
+    
+    <!-- CDNs -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/4.3.7/mqtt.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/PointerLockControls.js"></script>
+    
+    <style>
+        /* ==========================================
+           VARIABLES CSS - PALETA CENTINELAPARK
+           ========================================== */
+        :root {
+            --bg-primary: #0a1628;
+            --bg-secondary: #0f1f3a;
+            --bg-tertiary: #152238;
+            --bg-card: rgba(21, 34, 56, 0.75);
+            --bg-card-hover: rgba(30, 58, 95, 0.85);
+            --accent-cyan: #00d4ff;
+            --accent-green: #00ff88;
+            --accent-gradient: linear-gradient(135deg, #00d4ff 0%, #00ff88 100%);
+            --status-available: #00ff88;
+            --status-occupied: #ff3366;
+            --status-disabled: #0088ff;
+            --status-offline: #666666;
+            --status-warning: #ffaa00;
+            --text-primary: #ffffff;
+            --text-secondary: #b0c4de;
+            --text-muted: #8899aa;
+            --border-color: rgba(30, 58, 95, 0.6);
+            --border-glow: rgba(0, 212, 255, 0.3);
+            --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.4);
+            --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.5);
+            --shadow-glow: 0 0 20px rgba(0, 212, 255, 0.3);
+            --radius-sm: 8px;
+            --radius-md: 12px;
+            --radius-lg: 16px;
+            --radius-xl: 24px;
+            --transition-normal: 0.3s ease;
+        }
+
+        body.light-mode {
+            --bg-primary: #f0f4f8;
+            --bg-secondary: #e2e8f0;
+            --bg-tertiary: #cbd5e1;
+            --bg-card: rgba(255, 255, 255, 0.85);
+            --bg-card-hover: rgba(255, 255, 255, 0.95);
+            --text-primary: #0a1628;
+            --text-secondary: #334155;
+            --text-muted: #64748b;
+            --border-color: rgba(203, 213, 225, 0.8);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+            transition: background var(--transition-normal), color var(--transition-normal);
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background-image: 
+                linear-gradient(rgba(0, 212, 255, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 212, 255, 0.05) 1px, transparent 1px);
+            background-size: 50px 50px;
+            pointer-events: none;
+            z-index: -1;
+            animation: gridMove 20s linear infinite;
+        }
+
+        @keyframes gridMove {
+            0% { background-position: 0 0; }
+            100% { background-position: 50px 50px; }
+        }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-secondary); }
+        ::-webkit-scrollbar-thumb { background: var(--accent-gradient); border-radius: 4px; }
+
+        .main-header {
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 2rem;
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border-color);
+            box-shadow: var(--shadow-md);
+        }
+
+        .logo-section { display: flex; align-items: center; gap: 1rem; }
+        .logo-img { height: 50px; width: auto; filter: drop-shadow(0 0 10px rgba(0, 212, 255, 0.5)); }
+        .logo-placeholder {
+            width: 50px; height: 50px;
+            background: var(--accent-gradient);
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 900; font-size: 1.2rem;
+            color: var(--bg-primary);
+            box-shadow: var(--shadow-glow);
+        }
+        .project-name {
+            font-size: 1.5rem; font-weight: 800;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: 1px;
+        }
+        .project-subtitle {
+            font-size: 0.7rem; color: var(--text-muted);
+            font-weight: 500; letter-spacing: 2px; text-transform: uppercase;
+        }
+
+        .clock-section { text-align: center; }
+        .clock {
+            font-size: 1.8rem; font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            color: var(--text-primary);
+            text-shadow: 0 0 10px rgba(0, 212, 255, 0.3);
+        }
+        .date { font-size: 0.75rem; color: var(--text-secondary); font-weight: 500; }
+
+        .header-controls { display: flex; align-items: center; gap: 1rem; }
+        .connection-status {
+            display: flex; align-items: center; gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-color);
+        }
+        .status-indicator {
+            width: 10px; height: 10px; border-radius: 50%;
+            background: var(--status-offline);
+            transition: background var(--transition-normal);
+        }
+        .status-indicator.connected {
+            background: var(--status-available);
+            box-shadow: 0 0 10px var(--status-available);
+            animation: pulse 2s infinite;
+        }
+        .status-indicator.connecting {
+            background: var(--status-warning);
+            box-shadow: 0 0 10px var(--status-warning);
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .btn {
+            padding: 0.6rem 1.2rem;
+            border: none;
+            border-radius: var(--radius-md);
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 600; font-size: 0.85rem;
+            cursor: pointer;
+            transition: all var(--transition-normal);
+            display: flex; align-items: center; gap: 0.5rem;
+        }
+        .btn-admin { background: var(--accent-gradient); color: var(--bg-primary); }
+        .btn-admin:hover { transform: translateY(-2px); box-shadow: var(--shadow-glow); }
+        .btn-admin.active { background: var(--status-occupied); color: white; }
+        .btn-theme {
+            background: var(--bg-tertiary); color: var(--text-primary);
+            border: 1px solid var(--border-color);
+        }
+        .btn-theme:hover { background: var(--bg-card-hover); }
+        .menu-toggle {
+            display: none;
+            background: var(--bg-tertiary); color: var(--text-primary);
+            border: 1px solid var(--border-color);
+            padding: 0.6rem; border-radius: var(--radius-md); cursor: pointer;
+        }
+
+        .main-content {
+            max-width: 1600px; margin: 0 auto; padding: 2rem;
+            display: grid; grid-template-columns: 1fr; gap: 2rem;
+        }
+
+        .section-title {
+            font-size: 1.5rem; font-weight: 700; margin-bottom: 1.5rem;
+            display: flex; align-items: center; gap: 0.75rem;
+        }
+        .section-title i { color: var(--accent-cyan); }
+        .section-title::after {
+            content: ''; flex: 1; height: 2px;
+            background: var(--accent-gradient); margin-left: 1rem; opacity: 0.3;
+        }
+
+        .hero-section {
+            text-align: center; padding: 3rem 2rem;
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border-radius: var(--radius-xl);
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-lg);
+            position: relative; overflow: hidden;
+        }
+        .hero-section::before {
+            content: '';
+            position: absolute;
+            top: -50%; left: -50%; width: 200%; height: 200%;
+            background: radial-gradient(circle, rgba(0, 212, 255, 0.1) 0%, transparent 70%);
+            animation: rotate 20s linear infinite;
+        }
+        @keyframes rotate {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .hero-title {
+            font-size: 3rem; font-weight: 900;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.5rem;
+            position: relative; z-index: 1;
+        }
+        .hero-subtitle {
+            font-size: 1rem; color: var(--text-secondary);
+            font-weight: 500; letter-spacing: 3px; text-transform: uppercase;
+            position: relative; z-index: 1;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem; margin-top: 2rem;
+            position: relative; z-index: 1;
+        }
+        .stat-card {
+            background: var(--bg-card);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 1.5rem;
+            display: flex; align-items: center; gap: 1rem;
+            transition: all var(--transition-normal);
+            position: relative; overflow: hidden;
+        }
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; width: 4px; height: 100%;
+            background: var(--accent-gradient);
+        }
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: var(--shadow-glow);
+            border-color: var(--border-glow);
+        }
+        .stat-card.available::before { background: var(--status-available); }
+        .stat-card.occupied::before { background: var(--status-occupied); }
+        .stat-card.disabled::before { background: var(--status-disabled); }
+        .stat-icon {
+            font-size: 2rem; width: 60px; height: 60px;
+            display: flex; align-items: center; justify-content: center;
+            border-radius: var(--radius-md);
+            background: var(--bg-tertiary);
+        }
+        .stat-card.available .stat-icon { color: var(--status-available); }
+        .stat-card.occupied .stat-icon { color: var(--status-occupied); }
+        .stat-card.disabled .stat-icon { color: var(--status-disabled); }
+        .stat-info { flex: 1; }
+        .stat-label {
+            display: block; font-size: 0.75rem; color: var(--text-muted);
+            text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.25rem;
+        }
+        .stat-value {
+            display: block; font-size: 2rem; font-weight: 800; color: var(--text-primary);
+        }
+        .stat-card.available .stat-value { color: var(--status-available); }
+        .stat-card.occupied .stat-value { color: var(--status-occupied); }
+
+        .circular-chart { position: relative; width: 80px; height: 80px; }
+        .circular-chart svg { transform: rotate(-90deg); }
+        .circle-bg { fill: none; stroke: var(--bg-tertiary); stroke-width: 3; }
+        .circle {
+            fill: none; stroke: url(#gradient); stroke-width: 3;
+            stroke-linecap: round; transition: stroke-dasharray 1s ease;
+        }
+        .percentage-text {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 1.2rem; font-weight: 800; color: var(--text-primary);
+        }
+
+        .view3d-section {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-xl);
+            padding: 1.5rem; box-shadow: var(--shadow-lg);
+        }
+        .view3d-controls {
+            display: flex; gap: 0.75rem; margin-bottom: 1rem;
+            flex-wrap: wrap; align-items: center;
+        }
+        .view-btn {
+            padding: 0.5rem 1rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            color: var(--text-primary);
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 600; font-size: 0.8rem;
+            cursor: pointer;
+            transition: all var(--transition-normal);
+            display: flex; align-items: center; gap: 0.5rem;
+        }
+        .view-btn:hover { background: var(--bg-card-hover); border-color: var(--accent-cyan); }
+        .view-btn.active { background: var(--accent-gradient); color: var(--bg-primary); border-color: transparent; }
+        .view-btn.hidden { display: none; }
+
+        #canvas3d-container {
+            width: 100%; height: 600px;
+            border-radius: var(--radius-lg);
+            overflow: hidden; position: relative; background: #000;
+        }
+        #canvas3d { width: 100%; height: 100%; display: block; }
+        .view3d-info {
+            position: absolute; bottom: 1rem; left: 1rem;
+            background: rgba(10, 22, 40, 0.9);
+            padding: 0.75rem 1rem; border-radius: var(--radius-md);
+            font-size: 0.8rem; color: var(--text-secondary);
+            pointer-events: none; z-index: 10;
+        }
+        .fp-controls-hint {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(10, 22, 40, 0.95);
+            padding: 2rem; border-radius: var(--radius-lg);
+            text-align: center; cursor: pointer;
+            border: 2px solid var(--accent-cyan);
+            z-index: 10;
+        }
+        .fp-controls-hint.hidden { display: none; }
+        .fp-controls-hint i { font-size: 3rem; color: var(--accent-cyan); margin-bottom: 1rem; }
+
+        .parking-map-section {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-xl);
+            padding: 1.5rem; box-shadow: var(--shadow-lg);
+        }
+        .map-container { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+        .section-block {
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-lg);
+            padding: 1.5rem;
+            border: 1px solid var(--border-color);
+        }
+        .section-label {
+            font-size: 1rem; font-weight: 700; color: var(--accent-cyan);
+            margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 2px;
+        }
+        .parking-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.75rem; }
+        .parking-spot {
+            aspect-ratio: 1;
+            border-radius: var(--radius-md);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            font-weight: 700; font-size: 0.9rem;
+            cursor: pointer;
+            transition: all var(--transition-normal);
+            position: relative;
+            border: 2px solid transparent;
+        }
+        .parking-spot.available {
+            background: rgba(0, 255, 136, 0.2);
+            border-color: var(--status-available);
+            color: var(--status-available);
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.3);
+            animation: pulseAvailable 2s infinite;
+        }
+        @keyframes pulseAvailable {
+            0%, 100% { box-shadow: 0 0 15px rgba(0, 255, 136, 0.3); }
+            50% { box-shadow: 0 0 25px rgba(0, 255, 136, 0.5); }
+        }
+        .parking-spot.occupied {
+            background: rgba(255, 51, 102, 0.2);
+            border-color: var(--status-occupied);
+            color: var(--status-occupied);
+        }
+        .parking-spot.disabled.available {
+            background: rgba(0, 136, 255, 0.2);
+            border-color: var(--status-disabled);
+            color: var(--status-disabled);
+            box-shadow: 0 0 15px rgba(0, 136, 255, 0.3);
+        }
+        .parking-spot.disabled.occupied {
+            background: rgba(255, 51, 102, 0.2);
+            border-color: var(--status-occupied);
+            color: var(--status-occupied);
+        }
+        .parking-spot.offline {
+            background: rgba(102, 102, 102, 0.2);
+            border-color: var(--status-offline);
+            color: var(--status-offline);
+        }
+        .parking-spot:hover { transform: scale(1.05); }
+        .spot-number { font-size: 1.2rem; }
+        .spot-icon { font-size: 0.7rem; margin-top: 0.25rem; }
+
+        .barriers-section {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-xl);
+            padding: 1.5rem; box-shadow: var(--shadow-lg);
+        }
+        .barriers-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+        }
+        .barrier-card {
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-lg);
+            padding: 1.5rem;
+            display: flex; align-items: center; gap: 1rem;
+            border: 1px solid var(--border-color);
+            transition: all var(--transition-normal);
+        }
+        .barrier-card:hover { border-color: var(--border-glow); }
+        .barrier-icon {
+            font-size: 2.5rem; color: var(--accent-cyan);
+            width: 70px; height: 70px;
+            display: flex; align-items: center; justify-content: center;
+            background: var(--bg-card); border-radius: var(--radius-md);
+        }
+        .barrier-info { flex: 1; }
+        .barrier-label {
+            display: block; font-size: 0.75rem; color: var(--text-muted);
+            text-transform: uppercase; letter-spacing: 1px;
+        }
+        .barrier-status { display: block; font-size: 1.2rem; font-weight: 700; margin-top: 0.25rem; }
+        .barrier-status.open { color: var(--status-available); }
+        .barrier-status.closed { color: var(--status-occupied); }
+        .btn-control {
+            padding: 0.75rem 1.5rem;
+            background: var(--accent-gradient);
+            color: var(--bg-primary);
+            border: none; border-radius: var(--radius-md);
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 700; cursor: pointer;
+            transition: all var(--transition-normal);
+            display: flex; align-items: center; gap: 0.5rem;
+        }
+        .btn-control:hover:not(:disabled) { transform: translateY(-2px); box-shadow: var(--shadow-glow); }
+        .btn-control:disabled { opacity: 0.3; cursor: not-allowed; }
+        .btn-control.hidden { display: none; }
+
+        .statistics-section {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-xl);
+            padding: 1.5rem; box-shadow: var(--shadow-lg);
+        }
+        .charts-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; }
+        .chart-container {
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-lg);
+            padding: 1.5rem;
+            border: 1px solid var(--border-color);
+            position: relative; height: 300px;
+        }
+        .chart-container canvas { max-height: 100%; }
+
+        .system-status-section {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-xl);
+            padding: 1.5rem; box-shadow: var(--shadow-lg);
+        }
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1rem; margin-bottom: 1rem;
+        }
+        .status-item {
+            display: flex; align-items: center; gap: 1rem;
+            padding: 1rem; background: var(--bg-tertiary);
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-color);
+        }
+        .status-dot {
+            width: 12px; height: 12px; border-radius: 50%;
+            background: var(--status-offline); flex-shrink: 0;
+        }
+        .status-dot.active {
+            background: var(--status-available);
+            box-shadow: 0 0 10px var(--status-available);
+            animation: pulse 2s infinite;
+        }
+        .status-label { flex: 1; font-weight: 600; font-size: 0.9rem; }
+        .status-value { font-size: 0.8rem; color: var(--text-muted); }
+        .last-update {
+            display: flex; align-items: center; gap: 0.5rem;
+            padding: 0.75rem 1rem; background: var(--bg-tertiary);
+            border-radius: var(--radius-md);
+            font-size: 0.85rem; color: var(--text-secondary);
+        }
+
+        .logs-section {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-xl);
+            padding: 1.5rem; box-shadow: var(--shadow-lg);
+        }
+        .logs-section.hidden { display: none; }
+        .logs-container {
+            max-height: 300px; overflow-y: auto;
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-md);
+            padding: 1rem;
+            font-family: 'Courier New', monospace;
+            font-size: 0.85rem;
+        }
+        .log-entry {
+            padding: 0.5rem 0;
+            border-bottom: 1px solid var(--border-color);
+            display: flex; gap: 0.75rem;
+        }
+        .log-entry:last-child { border-bottom: none; }
+        .log-time { color: var(--text-muted); flex-shrink: 0; }
+        .log-message { color: var(--text-secondary); }
+        .log-entry.info .log-message { color: var(--accent-cyan); }
+        .log-entry.success .log-message { color: var(--status-available); }
+        .log-entry.warning .log-message { color: var(--status-warning); }
+        .log-entry.error .log-message { color: var(--status-occupied); }
+
+        .admin-panel {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--accent-cyan);
+            border-radius: var(--radius-xl);
+            padding: 1.5rem;
+            box-shadow: var(--shadow-glow);
+            margin-bottom: 2rem;
+        }
+        .admin-panel.hidden { display: none; }
+        .admin-panel-title {
+            font-size: 1.2rem; font-weight: 700; color: var(--accent-cyan);
+            margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;
+        }
+        .admin-controls-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1rem;
+        }
+        .admin-control-group {
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-md);
+            padding: 1rem;
+            border: 1px solid var(--border-color);
+        }
+        .admin-control-title {
+            font-size: 0.85rem; font-weight: 700; color: var(--text-primary);
+            margin-bottom: 0.75rem; text-transform: uppercase; letter-spacing: 1px;
+        }
+        .toggle-item {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0.5rem 0;
+        }
+        .toggle-label { font-size: 0.85rem; color: var(--text-secondary); }
+        .toggle-switch { position: relative; width: 50px; height: 26px; }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .toggle-slider {
+            position: absolute; cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--bg-card); border-radius: 26px;
+            transition: var(--transition-normal);
+            border: 1px solid var(--border-color);
+        }
+        .toggle-slider:before {
+            position: absolute; content: '';
+            height: 20px; width: 20px;
+            left: 2px; bottom: 2px;
+            background: var(--text-muted); border-radius: 50%;
+            transition: var(--transition-normal);
+        }
+        .toggle-switch input:checked + .toggle-slider {
+            background: var(--accent-gradient); border-color: transparent;
+        }
+        .toggle-switch input:checked + .toggle-slider:before {
+            transform: translateX(24px); background: white;
+        }
+
+        .fab-refresh {
+            position: fixed; bottom: 2rem; right: 2rem;
+            width: 60px; height: 60px; border-radius: 50%;
+            background: var(--accent-gradient); color: var(--bg-primary);
+            border: none; font-size: 1.5rem; cursor: pointer;
+            box-shadow: var(--shadow-glow);
+            transition: all var(--transition-normal);
+            z-index: 999;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .fab-refresh:hover { transform: scale(1.1); }
+        .fab-refresh.spinning i { animation: spin 1s linear infinite; }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .modal {
+            display: none;
+            position: fixed; top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(5px);
+            z-index: 2000;
+            align-items: center; justify-content: center;
+        }
+        .modal.active { display: flex; animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .modal-content {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-xl);
+            padding: 2rem; max-width: 400px; width: 90%;
+            box-shadow: var(--shadow-lg);
+            animation: slideUp 0.3s ease;
+        }
+        @keyframes slideUp {
+            from { transform: translateY(50px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .modal-content h3 {
+            font-size: 1.5rem; margin-bottom: 0.5rem;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .modal-content p { color: var(--text-secondary); margin-bottom: 1.5rem; font-size: 0.9rem; }
+        .modal-content input {
+            width: 100%; padding: 0.75rem 1rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            color: var(--text-primary);
+            font-family: 'Montserrat', sans-serif;
+            font-size: 1rem; margin-bottom: 1rem;
+        }
+        .modal-content input:focus {
+            outline: none; border-color: var(--accent-cyan);
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.3);
+        }
+        .modal-buttons { display: flex; gap: 0.75rem; }
+        .modal-buttons button {
+            flex: 1; padding: 0.75rem; border: none;
+            border-radius: var(--radius-md);
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 600; cursor: pointer;
+            transition: all var(--transition-normal);
+        }
+        .btn-cancel {
+            background: var(--bg-tertiary); color: var(--text-primary);
+            border: 1px solid var(--border-color);
+        }
+        .btn-cancel:hover { background: var(--bg-card-hover); }
+        .btn-confirm { background: var(--accent-gradient); color: var(--bg-primary); }
+        .btn-confirm:hover { box-shadow: var(--shadow-glow); }
+
+        .toast-container {
+            position: fixed; top: 100px; right: 2rem;
+            z-index: 3000;
+            display: flex; flex-direction: column; gap: 0.75rem;
+        }
+        .toast {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 1rem 1.5rem; min-width: 300px;
+            box-shadow: var(--shadow-lg);
+            display: flex; align-items: center; gap: 0.75rem;
+            animation: slideInRight 0.3s ease;
+            position: relative;
+        }
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .toast.hiding { animation: slideOutRight 0.3s ease forwards; }
+        @keyframes slideOutRight {
+            to { transform: translateX(100%); opacity: 0; }
+        }
+        .toast.success { border-left: 4px solid var(--status-available); }
+        .toast.error { border-left: 4px solid var(--status-occupied); }
+        .toast.warning { border-left: 4px solid var(--status-warning); }
+        .toast.info { border-left: 4px solid var(--accent-cyan); }
+        .toast-icon { font-size: 1.2rem; }
+        .toast.success .toast-icon { color: var(--status-available); }
+        .toast.error .toast-icon { color: var(--status-occupied); }
+        .toast.warning .toast-icon { color: var(--status-warning); }
+        .toast.info .toast-icon { color: var(--accent-cyan); }
+        .toast-message { flex: 1; font-size: 0.9rem; color: var(--text-primary); }
+        .toast-close {
+            background: none; border: none;
+            color: var(--text-muted); cursor: pointer; font-size: 1rem;
+        }
+
+        @media (max-width: 1024px) {
+            .charts-grid { grid-template-columns: 1fr; }
+            .map-container { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 768px) {
+            .main-header { flex-wrap: wrap; padding: 1rem; gap: 1rem; }
+            .clock-section { order: 3; width: 100%; }
+            .menu-toggle { display: block; }
+            .header-controls { display: none; }
+            .header-controls.mobile-open {
+                display: flex; width: 100%;
+                justify-content: flex-end; order: 4;
+            }
+            .main-content { padding: 1rem; }
+            .hero-title { font-size: 2rem; }
+            .stats-grid { grid-template-columns: 1fr 1fr; }
+            #canvas3d-container { height: 400px; }
+            .parking-grid { grid-template-columns: repeat(5, 1fr); gap: 0.5rem; }
+            .spot-number { font-size: 0.9rem; }
+            .barriers-grid { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 480px) {
+            .stats-grid { grid-template-columns: 1fr; }
+            .project-name { font-size: 1.2rem; }
+            .clock { font-size: 1.3rem; }
+        }
+
+        .fade-in { animation: fadeInUp 0.6s ease forwards; opacity: 0; }
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in:nth-child(1) { animation-delay: 0.1s; }
+        .fade-in:nth-child(2) { animation-delay: 0.2s; }
+        .fade-in:nth-child(3) { animation-delay: 0.3s; }
+        .fade-in:nth-child(4) { animation-delay: 0.4s; }
+    </style>
+</head>
+<body>
+    <svg width="0" height="0" style="position:absolute">
+        <defs>
+            <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#00d4ff"/>
+                <stop offset="100%" stop-color="#00ff88"/>
+            </linearGradient>
+        </defs>
+    </svg>
+
+    <header class="main-header">
+        <div class="logo-section">
+            <img src="assets/logo.png" alt="CentinelaPark Logo" class="logo-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+            <div class="logo-placeholder" style="display:none">CP</div>
+            <div>
+                <h1 class="project-name">CentinelaPark</h1>
+                <div class="project-subtitle">Sistema IoT de Estacionamiento</div>
+            </div>
+        </div>
+        <div class="clock-section">
+            <div id="clock" class="clock">00:00:00</div>
+            <div id="date" class="date">Cargando...</div>
+        </div>
+        <div class="header-controls" id="headerControls">
+            <div class="connection-status">
+                <span class="status-indicator connecting" id="mqttStatus"></span>
+                <span id="mqttStatusText">Conectando...</span>
+            </div>
+            <button class="btn btn-theme" id="themeToggle" title="Cambiar tema">
+                <i class="fas fa-moon"></i>
+            </button>
+            <button class="btn btn-admin" id="adminBtn">
+                <i class="fas fa-user-shield"></i> <span id="adminBtnText">Modo Admin</span>
+            </button>
+            <button class="menu-toggle" id="menuToggle"><i class="fas fa-bars"></i></button>
+        </div>
+    </header>
+
+    <main class="main-content">
+        <section class="admin-panel hidden" id="adminPanel">
+            <div class="admin-panel-title"><i class="fas fa-cogs"></i> Panel de Control - Administrador</div>
+            <div class="admin-controls-grid">
+                <div class="admin-control-group">
+                    <div class="admin-control-title"><i class="fas fa-cube"></i> Vistas 3D</div>
+                    <div class="toggle-item">
+                        <span class="toggle-label">Vista Isométrica (A)</span>
+                        <label class="toggle-switch"><input type="checkbox" id="toggleViewA" checked disabled><span class="toggle-slider"></span></label>
+                    </div>
+                    <div class="toggle-item">
+                        <span class="toggle-label">Vista Perspectiva Libre (B)</span>
+                        <label class="toggle-switch"><input type="checkbox" id="toggleViewB"><span class="toggle-slider"></span></label>
+                    </div>
+                    <div class="toggle-item">
+                        <span class="toggle-label">Vista Primera Persona (C)</span>
+                        <label class="toggle-switch"><input type="checkbox" id="toggleViewC"><span class="toggle-slider"></span></label>
+                    </div>
+                </div>
+                <div class="admin-control-group">
+                    <div class="admin-control-title"><i class="fas fa-shapes"></i> Elementos 3D</div>
+                    <div class="toggle-item"><span class="toggle-label">Plazas con líneas</span><label class="toggle-switch"><input type="checkbox" id="toggleSpots" checked><span class="toggle-slider"></span></label></div>
+                    <div class="toggle-item"><span class="toggle-label">Símbolos ♿</span><label class="toggle-switch"><input type="checkbox" id="toggleDisabled" checked><span class="toggle-slider"></span></label></div>
+                    <div class="toggle-item"><span class="toggle-label">Barreras 3D</span><label class="toggle-switch"><input type="checkbox" id="toggleBarriers3D" checked><span class="toggle-slider"></span></label></div>
+                    <div class="toggle-item"><span class="toggle-label">Coches cuando ocupado</span><label class="toggle-switch"><input type="checkbox" id="toggleCars" checked><span class="toggle-slider"></span></label></div>
+                    <div class="toggle-item"><span class="toggle-label">Lector RFID</span><label class="toggle-switch"><input type="checkbox" id="toggleRFID" checked><span class="toggle-slider"></span></label></div>
+                    <div class="toggle-item"><span class="toggle-label">Sensores ultrasónicos</span><label class="toggle-switch"><input type="checkbox" id="toggleSensors" checked><span class="toggle-slider"></span></label></div>
+                    <div class="toggle-item"><span class="toggle-label">Letrero CentinelaPark</span><label class="toggle-switch"><input type="checkbox" id="toggleSign" checked><span class="toggle-slider"></span></label></div>
+                    <div class="toggle-item"><span class="toggle-label">Iluminación</span><label class="toggle-switch"><input type="checkbox" id="toggleLights" checked><span class="toggle-slider"></span></label></div>
+                    <div class="toggle-item"><span class="toggle-label">Suelo texturizado</span><label class="toggle-switch"><input type="checkbox" id="toggleGround" checked><span class="toggle-slider"></span></label></div>
+                </div>
+                <div class="admin-control-group">
+                    <div class="admin-control-title"><i class="fas fa-mouse-pointer"></i> Interactividad</div>
+                    <div class="toggle-item"><span class="toggle-label">Solo visual</span><label class="toggle-switch"><input type="checkbox" id="toggleVisualOnly" checked><span class="toggle-slider"></span></label></div>
+                    <div class="toggle-item"><span class="toggle-label">Clic en plazas (info)</span><label class="toggle-switch"><input type="checkbox" id="toggleClickSpots"><span class="toggle-slider"></span></label></div>
+                    <div class="toggle-item"><span class="toggle-label">Control barreras desde 3D</span><label class="toggle-switch"><input type="checkbox" id="toggle3DControls"><span class="toggle-slider"></span></label></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="hero-section fade-in">
+            <h2 class="hero-title">CentinelaPark</h2>
+            <p class="hero-subtitle">Monitoreo en Tiempo Real</p>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon"><i class="fas fa-building"></i></div>
+                    <div class="stat-info"><span class="stat-label">Espacios Totales</span><span class="stat-value" id="totalSpaces">10</span></div>
+                </div>
+                <div class="stat-card available">
+                    <div class="stat-icon"><i class="fas fa-check-circle"></i></div>
+                    <div class="stat-info"><span class="stat-label">Disponibles</span><span class="stat-value" id="availableSpaces">0</span></div>
+                </div>
+                <div class="stat-card occupied">
+                    <div class="stat-icon"><i class="fas fa-times-circle"></i></div>
+                    <div class="stat-info"><span class="stat-label">Ocupados</span><span class="stat-value" id="occupiedSpaces">0</span></div>
+                </div>
+                <div class="stat-card disabled">
+                    <div class="stat-icon"><i class="fas fa-wheelchair"></i></div>
+                    <div class="stat-info"><span class="stat-label">Discapacitados Libres</span><span class="stat-value" id="disabledSpaces">0</span></div>
+                </div>
+                <div class="stat-card">
+                    <div class="circular-chart">
+                        <svg viewBox="0 0 36 36">
+                            <path class="circle-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                            <path class="circle" id="occupancyCircle" stroke-dasharray="0, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                        </svg>
+                        <div class="percentage-text" id="occupancyPercentage">0%</div>
+                    </div>
+                    <div class="stat-info"><span class="stat-label">Ocupación</span></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="view3d-section fade-in">
+            <h3 class="section-title"><i class="fas fa-cube"></i> Vista 3D del Estacionamiento</h3>
+            <div class="view3d-controls">
+                <button class="view-btn active" id="btnViewA" data-view="isometric"><i class="fas fa-th"></i> Isométrica</button>
+                <button class="view-btn hidden" id="btnViewB" data-view="perspective"><i class="fas fa-video"></i> Perspectiva Libre</button>
+                <button class="view-btn hidden" id="btnViewC" data-view="firstperson"><i class="fas fa-walking"></i> Primera Persona</button>
+            </div>
+            <div id="canvas3d-container">
+                <canvas id="canvas3d"></canvas>
+                <div class="view3d-info" id="view3dInfo"><i class="fas fa-mouse"></i> Arrastra para rotar • Scroll para zoom</div>
+                <div class="fp-controls-hint hidden" id="fpHint">
+                    <i class="fas fa-mouse-pointer"></i>
+                    <div>Haz clic para entrar en modo primera persona</div>
+                    <div style="font-size: 0.8rem; margin-top: 0.5rem; color: var(--text-muted);">WASD para moverte • Mouse para mirar • ESC para salir</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="parking-map-section fade-in">
+            <h3 class="section-title"><i class="fas fa-map"></i> Mapa del Estacionamiento</h3>
+            <div class="map-container">
+                <div class="section-block"><div class="section-label">Sección 1 - Entrada</div><div class="parking-grid" id="section1"></div></div>
+                <div class="section-block"><div class="section-label">Sección 2 - Salida</div><div class="parking-grid" id="section2"></div></div>
+            </div>
+        </section>
+
+        <section class="barriers-section fade-in">
+            <h3 class="section-title"><i class="fas fa-road"></i> Estado de Barreras</h3>
+            <div class="barriers-grid">
+                <div class="barrier-card">
+                    <div class="barrier-icon"><i class="fas fa-arrow-right-to-bracket"></i></div>
+                    <div class="barrier-info"><span class="barrier-label">Barrera de Entrada</span><span class="barrier-status closed" id="entranceStatus">Cerrada</span></div>
+                    <button class="btn-control hidden" id="openEntranceBtn"><i class="fas fa-arrow-up"></i> Abrir</button>
+                </div>
+                <div class="barrier-card">
+                    <div class="barrier-icon"><i class="fas fa-arrow-right-from-bracket"></i></div>
+                    <div class="barrier-info"><span class="barrier-label">Barrera de Salida</span><span class="barrier-status closed" id="exitStatus">Cerrada</span></div>
+                    <button class="btn-control hidden" id="openExitBtn"><i class="fas fa-arrow-up"></i> Abrir</button>
+                </div>
+            </div>
+        </section>
+
+        <section class="statistics-section fade-in">
+            <h3 class="section-title"><i class="fas fa-chart-line"></i> Estadísticas</h3>
+            <div class="charts-grid">
+                <div class="chart-container"><canvas id="occupancyChart"></canvas></div>
+                <div class="chart-container"><canvas id="distributionChart"></canvas></div>
+            </div>
+        </section>
+
+        <section class="system-status-section fade-in">
+            <h3 class="section-title"><i class="fas fa-server"></i> Estado del Sistema</h3>
+            <div class="status-grid">
+                <div class="status-item"><span class="status-dot" id="mqttDot"></span><span class="status-label">MQTT Broker</span><span class="status-value" id="mqttStatusDetail">Desconectado</span></div>
+                <div class="status-item"><span class="status-dot" id="masterDot"></span><span class="status-label">ESP32 Maestro</span><span class="status-value" id="masterStatus">Inactivo</span></div>
+                <div class="status-item"><span class="status-dot" id="slaveDot"></span><span class="status-label">ESP32 Esclavo</span><span class="status-value" id="slaveStatus">Inactivo</span></div>
+            </div>
+            <div class="last-update"><i class="fas fa-clock"></i> Última actualización: <span id="lastUpdate">Nunca</span></div>
+        </section>
+
+        <section class="logs-section hidden" id="logsSection">
+            <h3 class="section-title"><i class="fas fa-terminal"></i> Logs del Sistema</h3>
+            <div class="logs-container" id="logsContainer"></div>
+        </section>
+    </main>
+
+    <button class="fab-refresh" id="refreshBtn" title="Actualizar datos"><i class="fas fa-sync-alt"></i></button>
+
+    <div class="modal" id="adminModal">
+        <div class="modal-content">
+            <h3><i class="fas fa-user-shield"></i> Acceso de Administrador</h3>
+            <p>Ingrese el código de administrador para acceder a controles avanzados</p>
+            <input type="password" id="adminCode" placeholder="Código de administrador" autocomplete="off">
+            <div class="modal-buttons">
+                <button class="btn-cancel" id="cancelAdmin">Cancelar</button>
+                <button class="btn-confirm" id="confirmAdmin">Ingresar</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+        // ==========================================
+        // CONFIGURACIÓN GLOBAL (¡ACTUALIZADA!)
+        // ==========================================
+        const CONFIG = {
+            // ⚠️ IMPORTANTE: ws:// funciona con file:// y http://
+            // Para GitHub Pages (https://) cambiar a: wss://broker.emqx.io:8084/mqtt
+            MQTT_BROKER: 'ws://broker.emqx.io:8083/mqtt',
+            MQTT_TOPIC_STATUS: 'centinelapark/mjcrs/status',
+            MQTT_TOPIC_COMMAND: 'centinelapark/mjcrs/comando',
+            ADMIN_CODE: 'ADMIN2024',
+            TOTAL_SPACES: 10,
+            SPACES_PER_SECTION: 5,
+            DISABLED_SPOTS: [5],
+            RECONNECT_INTERVAL: 3000,
+            DATA_TIMEOUT: 10000
+        };
+
+        const state = {
+            isAdmin: false,
+            mqttConnected: false,
+            lastData: null,
+            lastUpdate: null,
+            entranceOpen: false,
+            exitOpen: false,
+            masterActive: false,
+            slaveActive: false,
+            currentView: 'isometric',
+            viewSettings: {
+                viewA: true, viewB: false, viewC: false,
+                spots: true, disabled: true, barriers3D: true,
+                cars: true, rfid: true, sensors: true,
+                sign: true, lights: true, ground: true,
+                visualOnly: true, clickSpots: false, controls3D: false
+            },
+            occupancyHistory: [],
+            logs: []
+        };
+
+        const $ = (id) => document.getElementById(id);
+        const $$ = (selector) => document.querySelectorAll(selector);
+
+        function formatTime(date) { return date.toLocaleTimeString('es-ES', { hour12: false }); }
+        function formatDate(date) {
+            return date.toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+        }
+
+        const Logger = {
+            add(message, type = 'info') {
+                const now = new Date();
+                state.logs.unshift({ time: formatTime(now), message, type, timestamp: now.getTime() });
+                if (state.logs.length > 50) state.logs.pop();
+                this.render();
+            },
+            render() {
+                const container = $('logsContainer');
+                if (!container) return;
+                container.innerHTML = state.logs.map(log => `
+                    <div class="log-entry ${log.type}">
+                        <span class="log-time">[${log.time}]</span>
+                        <span class="log-message">${log.message}</span>
+                    </div>
+                `).join('');
+            }
+        };
+
+        const Toast = {
+            show(message, type = 'info', duration = 3000) {
+                const container = $('toastContainer');
+                const toast = document.createElement('div');
+                toast.className = `toast ${type}`;
+                const icons = { success: 'fa-check-circle', error: 'fa-exclamation-circle', warning: 'fa-exclamation-triangle', info: 'fa-info-circle' };
+                toast.innerHTML = `
+                    <i class="fas ${icons[type]} toast-icon"></i>
+                    <span class="toast-message">${message}</span>
+                    <button class="toast-close" onclick="this.parentElement.remove()"><i class="fas fa-times"></i></button>
+                `;
+                container.appendChild(toast);
+                setTimeout(() => {
+                    toast.classList.add('hiding');
+                    setTimeout(() => toast.remove(), 300);
+                }, duration);
+            }
+        };
+
+        const Clock = {
+            init() { this.update(); setInterval(() => this.update(), 1000); },
+            update() {
+                const now = new Date();
+                $('clock').textContent = formatTime(now);
+                $('date').textContent = formatDate(now);
+            }
+        };
+
+        const Auth = {
+            init() {
+                if (localStorage.getItem('centinelapark_admin') === 'true') this.enableAdmin(false);
+                $('adminBtn').addEventListener('click', () => {
+                    if (state.isAdmin) this.disableAdmin();
+                    else {
+                        $('adminModal').classList.add('active');
+                        $('adminCode').value = '';
+                        setTimeout(() => $('adminCode').focus(), 100);
+                    }
+                });
+                $('cancelAdmin').addEventListener('click', () => $('adminModal').classList.remove('active'));
+                $('confirmAdmin').addEventListener('click', () => this.verify());
+                $('adminCode').addEventListener('keypress', (e) => { if (e.key === 'Enter') this.verify(); });
+                $('adminModal').addEventListener('click', (e) => { if (e.target === $('adminModal')) $('adminModal').classList.remove('active'); });
+            },
+            verify() {
+                if ($('adminCode').value === CONFIG.ADMIN_CODE) {
+                    $('adminModal').classList.remove('active');
+                    this.enableAdmin(true);
+                    Toast.show('Acceso de administrador concedido', 'success');
+                    Logger.add('Administrador inició sesión', 'success');
+                } else {
+                    Toast.show('Código incorrecto', 'error');
+                    $('adminCode').value = '';
+                    $('adminCode').focus();
+                }
+            },
+            enableAdmin(showNotification = true) {
+                state.isAdmin = true;
+                localStorage.setItem('centinelapark_admin', 'true');
+                $('adminBtn').classList.add('active');
+                $('adminBtnText').textContent = 'Cerrar Sesión';
+                $('adminPanel').classList.remove('hidden');
+                $('logsSection').classList.remove('hidden');
+                this.updateViewButtons();
+                this.updateControlButtons();
+                if (showNotification) Toast.show('Modo administrador activado', 'success');
+                Logger.add('Panel de administrador activado', 'info');
+            },
+            disableAdmin() {
+                state.isAdmin = false;
+                localStorage.removeItem('centinelapark_admin');
+                $('adminBtn').classList.remove('active');
+                $('adminBtnText').textContent = 'Modo Admin';
+                $('adminPanel').classList.add('hidden');
+                $('logsSection').classList.add('hidden');
+                state.currentView = 'isometric';
+                this.updateViewButtons();
+                this.updateControlButtons();
+                Toast.show('Sesión de administrador cerrada', 'info');
+                Logger.add('Administrador cerró sesión', 'info');
+            },
+            updateViewButtons() {
+                $('btnViewB').classList.toggle('hidden', !(state.isAdmin && state.viewSettings.viewB));
+                $('btnViewC').classList.toggle('hidden', !(state.isAdmin && state.viewSettings.viewC));
+            },
+            updateControlButtons() {
+                const show = state.isAdmin && !state.viewSettings.visualOnly;
+                $('openEntranceBtn').classList.toggle('hidden', !show);
+                $('openExitBtn').classList.toggle('hidden', !show);
+            }
+        };
+
+        // ==========================================
+        // CLIENTE MQTT (MEJORADO con reconexión robusta)
+        // ==========================================
+        const MQTT = {
+            client: null,
+            reconnectTimer: null,
+            reconnectAttempts: 0,
+
+            init() { this.connect(); },
+
+            connect() {
+                this.updateStatus('connecting');
+                const options = {
+                    clean: true,
+                    connectTimeout: 8000,
+                    clientId: 'CentinelaPark_MJCRS_Web_' + Math.random().toString(16).substr(2, 8),
+                    reconnectPeriod: 0
+                };
+
+                try {
+                    this.client = mqtt.connect(CONFIG.MQTT_BROKER, options);
+                } catch (e) {
+                    console.error('Error creando cliente MQTT:', e);
+                    this.scheduleReconnect();
+                    return;
+                }
+
+                this.client.on('connect', () => {
+                    console.log('✅ MQTT conectado a:', CONFIG.MQTT_BROKER);
+                    state.mqttConnected = true;
+                    this.reconnectAttempts = 0;
+                    this.updateStatus(true);
+                    this.client.subscribe(CONFIG.MQTT_TOPIC_STATUS);
+                    Toast.show('Conectado al broker MQTT', 'success');
+                    Logger.add('Conexión MQTT establecida con EMQX', 'success');
+                });
+
+                this.client.on('message', (topic, message) => {
+                    if (topic === CONFIG.MQTT_TOPIC_STATUS) {
+                        try {
+                            const data = JSON.parse(message.toString());
+                            this.handleData(data);
+                        } catch (e) {
+                            console.error('Error parseando MQTT:', e);
+                        }
+                    }
+                });
+
+                this.client.on('error', (error) => {
+                    console.error('❌ Error MQTT:', error);
+                    state.mqttConnected = false;
+                    this.updateStatus(false);
+                });
+
+                this.client.on('close', () => {
+                    console.log('MQTT desconectado');
+                    state.mqttConnected = false;
+                    this.updateStatus(false);
+                    this.scheduleReconnect();
+                });
+
+                this.client.on('offline', () => {
+                    state.mqttConnected = false;
+                    this.updateStatus(false);
+                });
+
+                // Timeout extra por si el broker no responde
+                setTimeout(() => {
+                    if (!state.mqttConnected) {
+                        console.warn('⚠️ Timeout de conexión MQTT. Reintentando...');
+                        this.client.end(true);
+                        this.scheduleReconnect();
+                    }
+                }, 10000);
+            },
+
+            scheduleReconnect() {
+                if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+                this.reconnectAttempts++;
+                const delay = Math.min(CONFIG.RECONNECT_INTERVAL * this.reconnectAttempts, 15000);
+                console.log(`Reintentando conexión MQTT en ${delay/1000}s (intentos: ${this.reconnectAttempts})...`);
+                this.reconnectTimer = setTimeout(() => this.connect(), delay);
+            },
+
+            updateStatus(status) {
+                const indicator = $('mqttStatus');
+                const text = $('mqttStatusText');
+                const dot = $('mqttDot');
+                const detail = $('mqttStatusDetail');
+                indicator.classList.remove('connected', 'connecting');
+                dot.classList.remove('active');
+                if (status === true) {
+                    indicator.classList.add('connected');
+                    text.textContent = 'Conectado';
+                    dot.classList.add('active');
+                    detail.textContent = 'Conectado (EMQX)';
+                } else if (status === 'connecting') {
+                    indicator.classList.add('connecting');
+                    text.textContent = 'Conectando...';
+                    detail.textContent = 'Conectando...';
+                } else {
+                    text.textContent = 'Desconectado';
+                    detail.textContent = 'Desconectado';
+                }
+            },
+
+            handleData(data) {
+                state.lastData = data;
+                state.lastUpdate = new Date();
+                state.masterActive = true;
+                state.slaveActive = true;
+                Dashboard.update(data);
+                ParkingMap.update(data);
+                Scene3D.update(data);
+                Charts.update(data);
+                SystemStatus.update();
+                state.occupancyHistory.push({ time: formatTime(new Date()), value: CONFIG.TOTAL_SPACES - data.libres });
+                if (state.occupancyHistory.length > 20) state.occupancyHistory.shift();
+                Logger.add(`Datos recibidos: ${data.libres} libres`, 'info');
+            },
+
+            sendCommand(command) {
+                if (state.mqttConnected && this.client) {
+                    this.client.publish(CONFIG.MQTT_TOPIC_COMMAND, command);
+                    Logger.add(`Comando enviado: ${command}`, 'success');
+                    Toast.show(`Comando: ${command}`, 'info');
+                } else {
+                    Toast.show('No conectado a MQTT', 'error');
+                }
+            }
+        };
+
+        const Dashboard = {
+            update(data) {
+                const total = CONFIG.TOTAL_SPACES;
+                const available = data.libres || 0;
+                const occupied = total - available;
+                const disabled = data.discap || 0;
+                const percentage = Math.round((occupied / total) * 100);
+                $('totalSpaces').textContent = total;
+                $('availableSpaces').textContent = available;
+                $('occupiedSpaces').textContent = occupied;
+                $('disabledSpaces').textContent = disabled;
+                $('occupancyPercentage').textContent = percentage + '%';
+                $('occupancyCircle').style.strokeDasharray = `${percentage}, 100`;
+            }
+        };
+
+        const ParkingMap = {
+            init() {
+                this.renderSection('section1', 1);
+                this.renderSection('section2', 2);
+            },
+            renderSection(containerId, sectionNum) {
+                const container = $(containerId);
+                container.innerHTML = '';
+                for (let i = 1; i <= CONFIG.SPACES_PER_SECTION; i++) {
+                    const spot = document.createElement('div');
+                    const isDisabled = CONFIG.DISABLED_SPOTS.includes(i);
+                    spot.className = `parking-spot ${isDisabled ? 'disabled' : ''} available`;
+                    spot.dataset.section = sectionNum;
+                    spot.dataset.number = i;
+                    spot.innerHTML = `<span class="spot-number">${i}</span>${isDisabled ? '<span class="spot-icon"><i class="fas fa-wheelchair"></i></span>' : ''}`;
+                    spot.addEventListener('click', () => {
+                        if (state.viewSettings.clickSpots && state.isAdmin) {
+                            Toast.show(`Plaza ${i} - Sección ${sectionNum}`, 'info');
+                        }
+                    });
+                    container.appendChild(spot);
+                }
+            },
+            update(data) {
+                this.updateSection('section1', data.s1 || 0, data);
+                this.updateSection('section2', data.s2 || 0, data);
+            },
+            updateSection(containerId, libres, data) {
+                const spots = $$(`#${containerId} .parking-spot`);
+                let libresCount = 0;
+                spots.forEach((spot, index) => {
+                    const isDisabled = spot.classList.contains('disabled');
+                    const isLastDisabled = isDisabled && index === spots.length - 1;
+                    let isAvailable;
+                    if (isLastDisabled) isAvailable = data.discap > 0;
+                    else {
+                        isAvailable = libresCount < libres;
+                        if (isAvailable && !isDisabled) libresCount++;
+                    }
+                    spot.classList.remove('available', 'occupied', 'offline');
+                    spot.classList.add(state.mqttConnected ? (isAvailable ? 'available' : 'occupied') : 'offline');
+                });
+            }
+        };
+
+        const Scene3D = {
+            scene: null, camera: null, renderer: null, controls: null, fpControls: null,
+            parkingSpots: [], barriers: { entrance: null, exit: null }, cars: [],
+            animationId: null, moveForward: false, moveBackward: false, moveLeft: false, moveRight: false,
+            velocity: new THREE.Vector3(), direction: new THREE.Vector3(),
+
+            init() {
+                const container = $('canvas3d-container');
+                const canvas = $('canvas3d');
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color(0x0a1628);
+                this.scene.fog = new THREE.Fog(0x0a1628, 30, 100);
+                this.camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 1000);
+                this.setIsometricCamera();
+                this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+                this.renderer.setSize(container.clientWidth, container.clientHeight);
+                this.renderer.setPixelRatio(window.devicePixelRatio);
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+                this.controls.enableDamping = true;
+                this.controls.dampingFactor = 0.05;
+                this.fpControls = new THREE.PointerLockControls(this.camera, document.body);
+                this.fpControls.addEventListener('unlock', () => $('fpHint').classList.remove('hidden'));
+                this.addLights();
+                this.addGround();
+                this.addParkingLot();
+                this.addBarriers();
+                this.addSign();
+                window.addEventListener('resize', () => this.onResize());
+                this.setupViewButtons();
+                this.setupFPControls();
+                this.animate();
+                Logger.add('Escena 3D inicializada', 'info');
+            },
+            addLights() {
+                this.scene.add(new THREE.AmbientLight(0x404060, 0.6));
+                const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                dirLight.position.set(10, 20, 10);
+                dirLight.castShadow = true;
+                dirLight.shadow.mapSize.width = 2048;
+                dirLight.shadow.mapSize.height = 2048;
+                dirLight.shadow.camera.near = 0.5;
+                dirLight.shadow.camera.far = 50;
+                dirLight.shadow.camera.left = -20;
+                dirLight.shadow.camera.right = 20;
+                dirLight.shadow.camera.top = 20;
+                dirLight.shadow.camera.bottom = -20;
+                this.scene.add(dirLight);
+                if (state.viewSettings.lights) this.addParkingLights();
+            },
+            addParkingLights() {
+                for (let section = 0; section < 2; section++) {
+                    for (let i = 0; i < 5; i++) {
+                        const light = new THREE.PointLight(0x00d4ff, 0.5, 5);
+                        light.position.set((i - 2) * 2.5, 3, section === 0 ? -6 : 6);
+                        this.scene.add(light);
+                    }
+                }
+            },
+            addGround() {
+                if (!state.viewSettings.ground) return;
+                const ground = new THREE.Mesh(
+                    new THREE.PlaneGeometry(50, 50),
+                    new THREE.MeshStandardMaterial({ color: 0x1a1a2e, roughness: 0.9, metalness: 0.1 })
+                );
+                ground.rotation.x = -Math.PI / 2;
+                ground.position.y = -0.1;
+                ground.receiveShadow = true;
+                this.scene.add(ground);
+                const gridHelper = new THREE.GridHelper(50, 50, 0x00d4ff, 0x1e3a5f);
+                gridHelper.position.y = 0;
+                gridHelper.material.opacity = 0.2;
+                gridHelper.material.transparent = true;
+                this.scene.add(gridHelper);
+            },
+            addParkingLot() {
+                const spotWidth = 2.5, spotDepth = 5, gap = 0.3, rowOffset = 6;
+                for (let section = 0; section < 2; section++) {
+                    for (let i = 0; i < 5; i++) {
+                        const isDisabled = (i === 4);
+                        const x = (i - 2) * (spotWidth + gap);
+                        const z = section === 0 ? -rowOffset : rowOffset;
+                        const spot = new THREE.Mesh(
+                            new THREE.BoxGeometry(spotWidth, 0.1, spotDepth),
+                            new THREE.MeshStandardMaterial({ color: isDisabled ? 0x0088ff : 0x2a2a3e, roughness: 0.8 })
+                        );
+                        spot.position.set(x, 0, z);
+                        spot.receiveShadow = true;
+                        spot.userData = { section: section + 1, number: i + 1, isDisabled, available: true };
+                        this.scene.add(spot);
+                        this.parkingSpots.push(spot);
+                        if (state.viewSettings.spots) this.addSpotLines(x, z, spotWidth, spotDepth, isDisabled);
+                        if (isDisabled && state.viewSettings.disabled) this.addDisabledSymbol(x, z);
+                        if (state.viewSettings.sensors) this.addSensor(x, z, spotDepth, section);
+                        const car = this.createCar(isDisabled);
+                        car.position.set(x, 0.5, z);
+                        car.visible = false;
+                        car.userData = { section: section + 1, number: i + 1 };
+                        this.scene.add(car);
+                        this.cars.push(car);
+                    }
+                }
+                if (state.viewSettings.rfid) this.addRFIDReader(-14, 0);
+                this.addCenterIsland();
+            },
+            addCenterIsland() {
+                const island = new THREE.Mesh(
+                    new THREE.BoxGeometry(6, 0.2, 2),
+                    new THREE.MeshStandardMaterial({ color: 0x2d5016, roughness: 0.9 })
+                );
+                island.position.set(0, 0.1, 0);
+                island.receiveShadow = true;
+                this.scene.add(island);
+                const curbMat = new THREE.MeshStandardMaterial({ color: 0xffcc00 });
+                const curbGeo = new THREE.BoxGeometry(6.2, 0.3, 0.2);
+                const curb1 = new THREE.Mesh(curbGeo, curbMat);
+                curb1.position.set(0, 0.15, -1);
+                this.scene.add(curb1);
+                const curb2 = new THREE.Mesh(curbGeo, curbMat);
+                curb2.position.set(0, 0.15, 1);
+                this.scene.add(curb2);
+            },
+            addSpotLines(x, z, width, depth, isDisabled) {
+                const lineMaterial = new THREE.LineBasicMaterial({ color: isDisabled ? 0x0088ff : 0xffffff });
+                const points1 = [new THREE.Vector3(x - width/2, 0.05, z - depth/2), new THREE.Vector3(x - width/2, 0.05, z + depth/2)];
+                const points2 = [new THREE.Vector3(x + width/2, 0.05, z - depth/2), new THREE.Vector3(x + width/2, 0.05, z + depth/2)];
+                const points3 = [new THREE.Vector3(x - width/2, 0.05, z + depth/2), new THREE.Vector3(x + width/2, 0.05, z + depth/2)];
+                this.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points1), lineMaterial));
+                this.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points2), lineMaterial));
+                this.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points3), lineMaterial));
+            },
+            addDisabledSymbol(x, z) {
+                const circle = new THREE.Mesh(
+                    new THREE.CircleGeometry(0.6, 32),
+                    new THREE.MeshBasicMaterial({ color: 0x0088ff, side: THREE.DoubleSide })
+                );
+                circle.rotation.x = -Math.PI / 2;
+                circle.position.set(x, 0.06, z);
+                this.scene.add(circle);
+                const square = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.4, 0.02, 0.4),
+                    new THREE.MeshBasicMaterial({ color: 0xffffff })
+                );
+                square.position.set(x, 0.07, z);
+                this.scene.add(square);
+            },
+            addSensor(x, z, depth, section) {
+                const sensorZ = section === 0 ? z + depth/2 + 0.2 : z - depth/2 - 0.2;
+                const sensor = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.1, 0.1, 0.3, 16),
+                    new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.8, roughness: 0.2 })
+                );
+                sensor.position.set(x, 0.15, sensorZ);
+                sensor.castShadow = true;
+                this.scene.add(sensor);
+                const led = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.05, 16, 16),
+                    new THREE.MeshBasicMaterial({ color: 0x00ff88 })
+                );
+                led.position.set(x, 0.32, sensorZ);
+                this.scene.add(led);
+            },
+            createCar(isDisabled) {
+                const group = new THREE.Group();
+                const body = new THREE.Mesh(
+                    new THREE.BoxGeometry(2, 0.7, 4),
+                    new THREE.MeshStandardMaterial({ color: isDisabled ? 0x0088ff : 0xcc0000, metalness: 0.6, roughness: 0.3 })
+                );
+                body.position.y = 0.5;
+                body.castShadow = true;
+                group.add(body);
+                const roof = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.8, 0.6, 2.5),
+                    new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.3 })
+                );
+                roof.position.y = 1.1;
+                roof.position.z = -0.3;
+                roof.castShadow = true;
+                group.add(roof);
+                const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+                [[-1, 0.35, 1.3], [1, 0.35, 1.3], [-1, 0.35, -1.3], [1, 0.35, -1.3]].forEach(pos => {
+                    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.25, 16), wheelMat);
+                    wheel.rotation.z = Math.PI / 2;
+                    wheel.position.set(...pos);
+                    group.add(wheel);
+                });
+                return group;
+            },
+            addBarriers() {
+                this.barriers.entrance = this.createBarrier(-14, 0, 0x00d4ff);
+                this.barriers.exit = this.createBarrier(14, 0, 0x00ff88);
+            },
+            createBarrier(x, z, color) {
+                const group = new THREE.Group();
+                const post = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.15, 0.15, 2.5, 16),
+                    new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.8 })
+                );
+                post.position.y = 1.25;
+                post.castShadow = true;
+                group.add(post);
+                const armPivot = new THREE.Group();
+                armPivot.position.y = 2.3;
+                const arm = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.12, 0.18, 3.5),
+                    new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 0.3 })
+                );
+                arm.position.z = 1.75;
+                arm.castShadow = true;
+                armPivot.add(arm);
+                group.add(armPivot);
+                group.position.set(x, 0, z);
+                group.userData = { armPivot, angle: 0 };
+                this.scene.add(group);
+                return group;
+            },
+            addRFIDReader(x, z) {
+                const group = new THREE.Group();
+                const base = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.6, 1.5, 0.4),
+                    new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.5 })
+                );
+                base.position.y = 0.75;
+                base.castShadow = true;
+                group.add(base);
+                const antena = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.5, 1, 0.05),
+                    new THREE.MeshStandardMaterial({ color: 0x00d4ff, emissive: 0x00d4ff, emissiveIntensity: 0.5 })
+                );
+                antena.position.set(0, 1, 0.23);
+                group.add(antena);
+                group.position.set(x - 2, 0, z);
+                this.scene.add(group);
+            },
+            addSign() {
+                if (!state.viewSettings.sign) return;
+                const group = new THREE.Group();
+                const postMat = new THREE.MeshStandardMaterial({ color: 0x888888 });
+                [-2.5, 2.5].forEach(xPos => {
+                    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.5, 16), postMat);
+                    post.position.set(xPos, 1.75, 0);
+                    group.add(post);
+                });
+                const board = new THREE.Mesh(
+                    new THREE.BoxGeometry(6, 1.8, 0.15),
+                    new THREE.MeshStandardMaterial({ color: 0x0a1628, emissive: 0x00d4ff, emissiveIntensity: 0.2 })
+                );
+                board.position.set(0, 3, 0);
+                group.add(board);
+                this.scene.add(group);
+            },
+            setIsometricCamera() {
+                this.camera.position.set(20, 15, 20);
+                this.camera.lookAt(0, 0, 0);
+                if (this.controls) { this.controls.target.set(0, 0, 0); this.controls.update(); }
+            },
+            setPerspectiveCamera() {
+                this.camera.position.set(15, 10, 15);
+                this.camera.lookAt(0, 0, 0);
+                if (this.controls) { this.controls.target.set(0, 0, 0); this.controls.update(); }
+            },
+            setFirstPersonCamera() {
+                this.camera.position.set(0, 1.7, 12);
+                this.camera.rotation.set(0, 0, 0);
+                if (this.fpControls) this.fpControls.unlock();
+            },
+            setupViewButtons() {
+                $$('.view-btn').forEach(btn => btn.addEventListener('click', () => this.switchView(btn.dataset.view)));
+            },
+            switchView(view) {
+                state.currentView = view;
+                $$('.view-btn').forEach(b => b.classList.remove('active'));
+                const btnMap = { 'isometric': 'btnViewA', 'perspective': 'btnViewB', 'firstperson': 'btnViewC' };
+                if (btnMap[view]) $(btnMap[view])?.classList.add('active');
+                const info = $('view3dInfo');
+                const fpHint = $('fpHint');
+                if (view === 'isometric') {
+                    this.setIsometricCamera();
+                    this.controls.enabled = true;
+                    info.innerHTML = '<i class="fas fa-mouse"></i> Arrastra para rotar • Scroll para zoom';
+                    info.classList.remove('hidden');
+                    fpHint.classList.add('hidden');
+                } else if (view === 'perspective') {
+                    this.setPerspectiveCamera();
+                    this.controls.enabled = true;
+                    info.innerHTML = '<i class="fas fa-mouse"></i> Arrastra para rotar • Scroll para zoom';
+                    info.classList.remove('hidden');
+                    fpHint.classList.add('hidden');
+                } else if (view === 'firstperson') {
+                    this.setFirstPersonCamera();
+                    this.controls.enabled = false;
+                    info.classList.add('hidden');
+                    fpHint.classList.remove('hidden');
+                }
+                Logger.add(`Vista cambiada a: ${view}`, 'info');
+            },
+            setupFPControls() {
+                $('fpHint').addEventListener('click', () => {
+                    if (state.currentView === 'firstperson' && !this.fpControls.isLocked) this.fpControls.lock();
+                });
+                this.fpControls.addEventListener('lock', () => $('fpHint').classList.add('hidden'));
+                document.addEventListener('keydown', (e) => {
+                    if (state.currentView !== 'firstperson') return;
+                    switch(e.code) {
+                        case 'KeyW': this.moveForward = true; break;
+                        case 'KeyS': this.moveBackward = true; break;
+                        case 'KeyA': this.moveLeft = true; break;
+                        case 'KeyD': this.moveRight = true; break;
+                    }
+                });
+                document.addEventListener('keyup', (e) => {
+                    switch(e.code) {
+                        case 'KeyW': this.moveForward = false; break;
+                        case 'KeyS': this.moveBackward = false; break;
+                        case 'KeyA': this.moveLeft = false; break;
+                        case 'KeyD': this.moveRight = false; break;
+                    }
+                });
+            },
+            updateFPControls(delta) {
+                if (state.currentView !== 'firstperson' || !this.fpControls.isLocked) return;
+                this.velocity.x -= this.velocity.x * 10.0 * delta;
+                this.velocity.z -= this.velocity.z * 10.0 * delta;
+                this.direction.z = Number(this.moveForward) - Number(this.moveBackward);
+                this.direction.x = Number(this.moveRight) - Number(this.moveLeft);
+                this.direction.normalize();
+                const speed = 10.0;
+                if (this.moveForward || this.moveBackward) this.velocity.z -= this.direction.z * speed * delta;
+                if (this.moveLeft || this.moveRight) this.velocity.x -= this.direction.x * speed * delta;
+                this.fpControls.moveRight(-this.velocity.x * delta);
+                this.fpControls.moveForward(-this.velocity.z * delta);
+            },
+            update(data) {
+                const s1Libres = data.s1 || 0;
+                const s2Libres = data.s2 || 0;
+                let s1Count = 0, s2Count = 0;
+                this.parkingSpots.forEach((spot, index) => {
+                    const section = spot.userData.section;
+                    const isDisabled = spot.userData.isDisabled;
+                    let isAvailable;
+                    if (isDisabled) isAvailable = data.discap > 0;
+                    else {
+                        if (section === 1) { isAvailable = s1Count < s1Libres; if (isAvailable) s1Count++; }
+                        else { isAvailable = s2Count < s2Libres; if (isAvailable) s2Count++; }
+                    }
+                    spot.userData.available = isAvailable;
+                    if (isDisabled) spot.material.color.setHex(isAvailable ? 0x0088ff : 0x330066);
+                    else spot.material.color.setHex(isAvailable ? 0x00ff88 : 0x660022);
+                    if (state.viewSettings.cars && this.cars[index]) this.cars[index].visible = !isAvailable;
+                });
+                this.animateBarriers();
+            },
+            animateBarriers() {
+                if (!state.viewSettings.barriers3D) return;
+                const targetEntrance = state.entranceOpen ? -Math.PI / 2 : 0;
+                const targetExit = state.exitOpen ? -Math.PI / 2 : 0;
+                if (this.barriers.entrance) {
+                    const current = this.barriers.entrance.userData.angle;
+                    const newAngle = current + (targetEntrance - current) * 0.1;
+                    this.barriers.entrance.userData.armPivot.rotation.x = newAngle;
+                    this.barriers.entrance.userData.angle = newAngle;
+                }
+                if (this.barriers.exit) {
+                    const current = this.barriers.exit.userData.angle;
+                    const newAngle = current + (targetExit - current) * 0.1;
+                    this.barriers.exit.userData.armPivot.rotation.x = newAngle;
+                    this.barriers.exit.userData.angle = newAngle;
+                }
+            },
+            onResize() {
+                const container = $('canvas3d-container');
+                if (!container) return;
+                this.camera.aspect = container.clientWidth / container.clientHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(container.clientWidth, container.clientHeight);
+            },
+            animate() {
+                this.animationId = requestAnimationFrame(() => this.animate());
+                const delta = 0.016;
+                this.updateFPControls(delta);
+                if (this.controls && this.controls.enabled) this.controls.update();
+                this.renderer.render(this.scene, this.camera);
+            }
+        };
+
+        const Charts = {
+            occupancyChart: null, distributionChart: null,
+            init() {
+                const ctx1 = $('occupancyChart').getContext('2d');
+                this.occupancyChart = new Chart(ctx1, {
+                    type: 'line',
+                    data: { labels: [], datasets: [{ label: 'Vehículos', data: [], borderColor: '#00d4ff', backgroundColor: 'rgba(0, 212, 255, 0.1)', borderWidth: 2, fill: true, tension: 0.4 }] },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { labels: { color: '#b0c4de', font: { family: 'Montserrat' } } } },
+                        scales: {
+                            x: { ticks: { color: '#8899aa', font: { size: 10 } }, grid: { color: 'rgba(30, 58, 95, 0.3)' } },
+                            y: { min: 0, max: 10, ticks: { color: '#8899aa', stepSize: 2 }, grid: { color: 'rgba(30, 58, 95, 0.3)' } }
+                        }
+                    }
+                });
+                const ctx2 = $('distributionChart').getContext('2d');
+                this.distributionChart = new Chart(ctx2, {
+                    type: 'doughnut',
+                    data: { labels: ['Disponibles', 'Ocupados', 'Discapacitados'], datasets: [{ data: [10, 0, 2], backgroundColor: ['#00ff88', '#ff3366', '#0088ff'], borderColor: '#0a1628', borderWidth: 2 }] },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { position: 'bottom', labels: { color: '#b0c4de', font: { family: 'Montserrat', size: 11 }, padding: 15 } } }
+                    }
+                });
+            },
+            update(data) {
+                const total = CONFIG.TOTAL_SPACES;
+                const occupied = total - data.libres;
+                const disabled = data.discap || 0;
+                const available = data.libres - disabled;
+                if (this.occupancyChart) {
+                    const history = state.occupancyHistory;
+                    this.occupancyChart.data.labels = history.map(h => h.time);
+                    this.occupancyChart.data.datasets[0].data = history.map(h => h.value);
+                    this.occupancyChart.update('none');
+                }
+                if (this.distributionChart) {
+                    this.distributionChart.data.datasets[0].data = [Math.max(0, available), occupied, disabled];
+                    this.distributionChart.update();
+                }
+            }
+        };
+
+        const SystemStatus = {
+            update() {
+                const masterDot = $('masterDot'), slaveDot = $('slaveDot');
+                const masterStatus = $('masterStatus'), slaveStatus = $('slaveStatus');
+                const lastUpdate = $('lastUpdate');
+                if (state.masterActive) { masterDot.classList.add('active'); masterStatus.textContent = 'Activo'; }
+                else { masterDot.classList.remove('active'); masterStatus.textContent = 'Inactivo'; }
+                if (state.slaveActive) { slaveDot.classList.add('active'); slaveStatus.textContent = 'Activo'; }
+                else { slaveDot.classList.remove('active'); slaveStatus.textContent = 'Inactivo'; }
+                if (state.lastUpdate) lastUpdate.textContent = formatTime(state.lastUpdate);
+            }
+        };
+
+        const AdminControls = {
+            init() {
+                const saved = localStorage.getItem('centinelapark_viewSettings');
+                if (saved) {
+                    try { Object.assign(state.viewSettings, JSON.parse(saved)); this.applySavedSettings(); } catch(e) {}
+                }
+                $('toggleViewB').addEventListener('change', (e) => { state.viewSettings.viewB = e.target.checked; Auth.updateViewButtons(); this.saveSettings(); });
+                $('toggleViewC').addEventListener('change', (e) => { state.viewSettings.viewC = e.target.checked; Auth.updateViewButtons(); this.saveSettings(); });
+                const mapping = {
+                    'toggleSpots': 'spots', 'toggleDisabled': 'disabled', 'toggleBarriers3D': 'barriers3D',
+                    'toggleCars': 'cars', 'toggleRFID': 'rfid', 'toggleSensors': 'sensors',
+                    'toggleSign': 'sign', 'toggleLights': 'lights', 'toggleGround': 'ground'
+                };
+                Object.keys(mapping).forEach(id => {
+                    $(id).addEventListener('change', (e) => {
+                        state.viewSettings[mapping[id]] = e.target.checked;
+                        this.saveSettings();
+                        Toast.show(`${mapping[id]} ${e.target.checked ? 'activado' : 'desactivado'}`, 'info');
+                    });
+                });
+                $('toggleVisualOnly').addEventListener('change', (e) => { state.viewSettings.visualOnly = e.target.checked; Auth.updateControlButtons(); this.saveSettings(); });
+                $('toggleClickSpots').addEventListener('change', (e) => { state.viewSettings.clickSpots = e.target.checked; this.saveSettings(); });
+                $('toggle3DControls').addEventListener('change', (e) => { state.viewSettings.controls3D = e.target.checked; this.saveSettings(); });
+            },
+            applySavedSettings() {
+                $('toggleViewB').checked = state.viewSettings.viewB;
+                $('toggleViewC').checked = state.viewSettings.viewC;
+                $('toggleSpots').checked = state.viewSettings.spots;
+                $('toggleDisabled').checked = state.viewSettings.disabled;
+                $('toggleBarriers3D').checked = state.viewSettings.barriers3D;
+                $('toggleCars').checked = state.viewSettings.cars;
+                $('toggleRFID').checked = state.viewSettings.rfid;
+                $('toggleSensors').checked = state.viewSettings.sensors;
+                $('toggleSign').checked = state.viewSettings.sign;
+                $('toggleLights').checked = state.viewSettings.lights;
+                $('toggleGround').checked = state.viewSettings.ground;
+                $('toggleVisualOnly').checked = state.viewSettings.visualOnly;
+                $('toggleClickSpots').checked = state.viewSettings.clickSpots;
+                $('toggle3DControls').checked = state.viewSettings.controls3D;
+            },
+            saveSettings() { localStorage.setItem('centinelapark_viewSettings', JSON.stringify(state.viewSettings)); }
+        };
+
+        $('refreshBtn').addEventListener('click', () => {
+            $('refreshBtn').classList.add('spinning');
+            Toast.show('Actualizando datos...', 'info');
+            Logger.add('Actualización manual solicitada', 'info');
+            setTimeout(() => {
+                $('refreshBtn').classList.remove('spinning');
+                Toast.show('Datos actualizados', 'success');
+            }, 1500);
+        });
+
+        $('openEntranceBtn').addEventListener('click', () => {
+            if (state.isAdmin && !state.viewSettings.visualOnly) {
+                MQTT.sendCommand('ABRIR_ENTRADA');
+                state.entranceOpen = true;
+                $('entranceStatus').textContent = 'Abierta';
+                $('entranceStatus').className = 'barrier-status open';
+                setTimeout(() => {
+                    state.entranceOpen = false;
+                    $('entranceStatus').textContent = 'Cerrada';
+                    $('entranceStatus').className = 'barrier-status closed';
+                }, 5000);
+            }
+        });
+
+        $('openExitBtn').addEventListener('click', () => {
+            if (state.isAdmin && !state.viewSettings.visualOnly) {
+                MQTT.sendCommand('ABRIR_SALIDA');
+                state.exitOpen = true;
+                $('exitStatus').textContent = 'Abierta';
+                $('exitStatus').className = 'barrier-status open';
+                setTimeout(() => {
+                    state.exitOpen = false;
+                    $('exitStatus').textContent = 'Cerrada';
+                    $('exitStatus').className = 'barrier-status closed';
+                }, 5000);
+            }
+        });
+
+        $('themeToggle').addEventListener('click', () => {
+            document.body.classList.toggle('light-mode');
+            const isLight = document.body.classList.contains('light-mode');
+            $('themeToggle').innerHTML = isLight ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
+            localStorage.setItem('centinelapark_theme', isLight ? 'light' : 'dark');
+        });
+
+        if (localStorage.getItem('centinelapark_theme') === 'light') {
+            document.body.classList.add('light-mode');
+            $('themeToggle').innerHTML = '<i class="fas fa-sun"></i>';
+        }
+
+        $('menuToggle').addEventListener('click', () => $('headerControls').classList.toggle('mobile-open'));
+
+        window.addEventListener('DOMContentLoaded', () => {
+            Clock.init();
+            ParkingMap.init();
+            Charts.init();
+            Scene3D.init();
+            Auth.init();
+            AdminControls.init();
+            MQTT.init();
+            Logger.add('Sistema CentinelaPark iniciado', 'success');
+            Toast.show('Bienvenido a CentinelaPark', 'info');
+            setTimeout(() => {
+                if (!state.lastData) {
+                    const testData = { libres: 10, s1: 5, s2: 5, discap: 2 };
+                    MQTT.handleData(testData);
+                    Logger.add('Datos de prueba cargados', 'info');
+                    Toast.show('Mostrando datos de prueba', 'info');
+                }
+            }, 2000);
+        });
+    </script>
+</body>
+</html>
